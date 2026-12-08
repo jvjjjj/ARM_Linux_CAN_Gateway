@@ -1,0 +1,24 @@
+# Build outputs
+build/
+app/build/
+third_party/
+
+# Kernel module artifacts
+*.o
+*.ko
+*.mod
+*.mod.c
+*.order
+*.symvers
+.*.cmd
+.tmp_versions/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Misc
+.cache/
+*.log
+*.swp

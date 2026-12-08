@@ -1,0 +1,55 @@
+#!/bin/sh
+
+echo "=========================================="
+echo " Booting ARM64 CAN-IP Edge Gateway..."
+echo "=========================================="
+
+# 1. 挂载基础虚拟文件系统
+mount -t proc none /proc
+mount -t sysfs none /sys
+mount -t devtmpfs none /dev 2>/dev/null || true
+mkdir -p /dev/pts /var/log /var/run
+mount -t devpts devpts /dev/pts 2>/dev/null || true
+
+hostname arm64-can-gw
+
+# 2. 配置本地回环与 QEMU User-mode 虚拟网卡 (10.0.2.15/24 -> gw 10.0.2.2)
+ifconfig lo 127.0.0.1 up
+if ifconfig eth0 10.0.2.15 netmask 255.255.255.0 up 2>/dev/null; then
+    route add default gw 10.0.2.2 2>/dev/null || true
+    echo "[INIT] eth0 ready: 10.0.2.15/24"
+else
+    echo "[WARN] eth0 not found (check CONFIG_VIRTIO_NET)"
+fi
+
+# 3. 拉起虚拟 CAN 接口 vcan0
+if ip link add dev vcan0 type vcan 2>/dev/null; then
+    ip link set up vcan0
+    echo "[INIT] vcan0 ready (UP)"
+else
+    echo "[WARN] vcan0 setup failed (check CONFIG_CAN_VCAN in kernel menuconfig)"
+fi
+
+# 4. 自动加载字符设备驱动 (若已编入 rootfs)
+if [ -f /lib/modules/edge_hw_drv.ko ]; then
+    if insmod /lib/modules/edge_hw_drv.ko; then
+        echo "[INIT] loaded /lib/modules/edge_hw_drv.ko"
+    else
+        echo "[WARN] failed to insmod edge_hw_drv.ko"
+    fi
+fi
+
+# 5. 开机自动拉起 C++17 边缘网关后台进程
+if [ -x /app/can_edge_gateway ]; then
+    /app/can_edge_gateway > /var/log/can_edge_gateway.log 2>&1 &
+    echo $! > /var/run/can_edge_gateway.pid
+    echo "[INIT] can_edge_gateway started (pid=$!)"
+fi
+
+BOOT_UPTIME=$(awk '{print $1}' /proc/uptime 2>/dev/null || echo "?")
+echo ""
+echo "Ready in ${BOOT_UPTIME}s! Quick commands:"
+echo "  ps && cat /var/log/can_edge_gateway.log"
+echo "  /app/run_bench.sh 500 1000 3500"
+echo "  dmesg | tail -n 10"
+echo "=========================================="
